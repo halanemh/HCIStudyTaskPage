@@ -154,17 +154,21 @@ function trial(st){
  run={step:st,phase:'ready',t0:0,a:null,tick:null,prev:''};
  app.innerHTML=`<div id="trial"><div style="display:flex;justify-content:space-between"><b>${m==='tap'?'Typing':'Dictation'}</b><span class="msg">${lab}</span></div>
  <div id="hint"></div><div id="target" class="msg">The passage will appear here.</div>
- <textarea id="resp" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" data-gramm="false" placeholder="Your text"></textarea>
+ <textarea id="resp" style="pointer-events:none" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" data-gramm="false" placeholder="Your text"></textarea>
  <button id="act">Start</button></div>`;
  plain();document.body.style.overflow='hidden';fit();
- const ta=$('resp');$('hint').textContent=hint('ready');
+ const ta=$('resp'),tapMode=m==='tap';$('hint').textContent=hint('ready');
  ta.addEventListener('beforeinput',e=>{
+  if(run.phase!=='entry'&&run.phase!=='review'){e.preventDefault();return}
   if(/^insertFrom(Paste|Drop|Yank)|^deleteByDrag/.test(e.inputType)){e.preventDefault();dev('blocked_'+e.inputType);return}
-  if(run.phase==='entry'&&/^delete/.test(e.inputType)&&e.cancelable){e.preventDefault();dev('blocked_'+e.inputType)}});
- ta.addEventListener('keydown',e=>{if(run.phase==='entry'&&(e.key==='Backspace'||e.key==='Delete')){e.preventDefault();dev('blocked_key_'+e.key)}});
+  if(run.phase==='entry'&&tapMode&&/^delete/.test(e.inputType)&&e.cancelable){e.preventDefault();dev('blocked_'+e.inputType)}});
+ ta.addEventListener('keydown',e=>{if(run.phase==='entry'&&tapMode&&(e.key==='Backspace'||e.key==='Delete')){e.preventDefault();dev('blocked_key_'+e.key)}});
+ const pin=()=>{if(run.phase==='entry'&&tapMode){const n=ta.value.length;ta.setSelectionRange(n,n)}};
+ ta.addEventListener('select',pin);
+ ta.addEventListener('pointerup',()=>{if(run.phase==='entry'||run.phase==='review'){ta.blur();ta.focus();pin()}});
  ['paste','drop','copy','cut'].forEach(ev=>ta.addEventListener(ev,e=>{e.preventDefault();dev('blocked_'+ev)}));
  ta.addEventListener('input',e=>{
-  if(run.phase==='entry'&&/^delete/.test(e.inputType)){ta.value=run.prev;ta.setSelectionRange(run.prev.length,run.prev.length);dev('reverted_'+e.inputType);return}
+  if(run.phase==='entry'&&tapMode&&!e.isComposing&&ta.value.length<run.prev.length){ta.value=run.prev;ta.setSelectionRange(run.prev.length,run.prev.length);dev('reverted_'+e.inputType);return}
   const v=ta.value,d=diff(run.prev,v);run.prev=v;if(S.cur)S.cur.text=v;
   if(run.phase==='review'&&(d.removed||d.inserted))run.a.reviewLog.push({t_ms:Math.round(performance.now()-run.t0),inputType:e.inputType,composing:!!e.isComposing,sel:[ta.selectionStart,ta.selectionEnd],before:v.slice(0,d.pos)+d.removed+v.slice(d.pos+d.inserted.length),after:v,pos:d.pos,removed:d.removed,inserted:d.inserted,counted:d.removed.length>0&&e.inputType!=='insertCompositionText'&&e.inputType!=='insertReplacementText'});
   save()});
@@ -176,7 +180,7 @@ function start(){const st=run.step,ta=$('resp');
  run.a={id:`${S.meta.participant}-${++S.n}`,participant:S.meta.participant,platform:S.meta.platform||'',order:S.meta.order,assignment:S.meta.assignment,kind:st.kind,slot:st.slot||'',block:st.block||'',trial:st.trial||'',cond:st.cond,method:COND[st.cond].m,length:COND[st.cond].l,passageId:st.passage.id,target:st.passage.text,status:'valid',faultReason:'',faultNote:'',reviewLog:[],deviations:[],initialDraft:'',finalText:'',t_review_s:null,timeout:false,phaseAtEnd:''};
  S.cur=run.a;S.cur.text='';save();
  $('target').textContent=st.passage.text;$('target').className='';
- ta.readOnly=false;ta.focus();run.phase='entry';$('act').textContent='Review';$('hint').textContent=hint('entry');
+ ta.style.pointerEvents='';ta.focus();run.phase='entry';$('act').textContent='Review';$('hint').textContent=hint('entry');
  run.t0=performance.now();run.a.started_at=new Date().toISOString();
  run.tick=setInterval(()=>{if(performance.now()-run.t0>=CAP)finish('timeout')},100);
  document.onvisibilitychange=()=>dev('visibility_'+document.visibilityState)}
@@ -185,7 +189,7 @@ function review(){const ta=$('resp');run.a.initialDraft=ta.value;run.a.t_review_
 function finish(reason){if(run.phase==='done')return;clearInterval(run.tick);const ta=$('resp'),a=run.a,to=reason==='timeout';
  a.elapsed_s=to?CAP/1000:(performance.now()-run.t0)/1000;a.finalText=ta.value;a.timeout=to;a.phaseAtEnd=run.phase;
  if(run.phase==='entry')a.initialDraft=ta.value;
- run.phase='done';ta.readOnly=true;ta.blur();document.onvisibilitychange=null;
+ run.phase='done';ta.style.pointerEvents='none';ta.blur();document.onvisibilitychange=null;
  S.attempts.push(a);S.cur=null;S.last=a.id;save();between(a)}
 function between(a){plain();
  app.innerHTML=`<h1>${a.timeout?'Time is up':'Saved'}</h1><p>${a.timeout?'Your text was saved.':'Your response was saved.'}</p>
